@@ -1,4 +1,5 @@
 import type { LanguageCode } from "@/lib/types";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 export const maxDuration = 30;
 
@@ -23,6 +24,8 @@ interface ChatMessage {
 }
 
 export async function POST(request: Request) {
+  const limited = await enforceRateLimit(request, { bucket: "ai-chat", limit: 20, windowMs: 60 * 60 * 1000 });
+  if (limited) return limited;
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return Response.json(

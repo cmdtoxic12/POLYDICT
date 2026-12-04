@@ -1,183 +1,112 @@
 import type { DictionaryResult, LanguageCode, Definition } from "./types";
 import { lookupLocal } from "./local-dictionary";
 
-interface DictionaryApiDefinition {
-  definition: string;
-  example?: string;
-  synonyms?: string[];
-}
+const languageLabels: Record<LanguageCode, string> = { en: "English", fr: "French", es: "Spanish", tw: "Twi", ee: "Ewe" };
 
-interface DictionaryApiMeaning {
-  partOfSpeech?: string;
-  definitions?: DictionaryApiDefinition[];
-  synonyms?: string[];
-}
-
-interface DictionaryApiPhonetic {
-  text?: string;
-  audio?: string;
-}
-
-interface DictionaryApiEntry {
-  word: string;
-  phonetic?: string;
-  phonetics?: DictionaryApiPhonetic[];
-  meanings?: DictionaryApiMeaning[];
-}
-
-// Free Dictionary API (English primarily)
-async function fetchEnglishDefinition(word: string): Promise<DictionaryResult | null> {
+/** Dictionary requests are routed through our Next.js API to avoid browser CORS failures. */
+async function fetchDictionary(word: string, language: LanguageCode): Promise<DictionaryResult | null> {
   try {
-    const res = await fetch(
-      `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word.toLowerCase())}`
-    );
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!Array.isArray(data) || data.length === 0) return null;
-
-    const entry = data[0] as DictionaryApiEntry;
-    const meanings: Definition[] = [];
-
-    for (const meaning of entry.meanings || []) {
-      for (const def of meaning.definitions || []) {
-        meanings.push({
-          partOfSpeech: meaning.partOfSpeech || "unknown",
-          definition: def.definition,
-          example: def.example,
-          synonyms: def.synonyms?.slice(0, 5) || meaning.synonyms?.slice(0, 5),
-        });
-      }
-    }
-
-    const phonetic =
-      entry.phonetic ||
-      entry.phonetics?.find((phoneticEntry) => phoneticEntry.text)?.text ||
-      undefined;
-
-    const audio =
-      entry.phonetics?.find((phoneticEntry) => phoneticEntry.audio)?.audio || undefined;
-
-    return {
-      word: entry.word,
-      phonetic,
-      audio,
-      meanings: meanings.slice(0, 6),
-      source: "Free Dictionary API",
+    const params = new URLSearchParams({ word, language });
+    const response = await fetch(`/api/dictionary?${params.toString()}`, {
+      signal: AbortSignal.timeout(15000),
+      headers: { Accept: "application/json" },
+    });
+    if (!response.ok) return null;
+    const data = await response.json() as {
+      word?: string;
+      meanings?: Definition[];
+      source?: string;
     };
-  } catch (err) {
-    console.error("Dictionary fetch error:", err);
-    return null;
-  }
-}
-
-// Simple translation via MyMemory (free, light use)
-async function translateText(
-  text: string,
-  from: LanguageCode,
-  to: LanguageCode
-): Promise<string | null> {
-  if (from === to) return text;
-
-  const langMap: Record<LanguageCode, string> = {
-    en: "en",
-    fr: "fr",
-    es: "es",
-    tw: "en",
-    ee: "en",
-  };
-
-  const source = langMap[from] || "en";
-  const target = langMap[to] || "en";
-
-  if (source === target) return text;
-
-  try {
-    const res = await fetch(
-      `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${source}|${target}`
-    );
-    const data = await res.json();
-    if (data.responseStatus === 200 && data.responseData?.translatedText) {
-      return data.responseData.translatedText;
-    }
-    return null;
+    if (!Array.isArray(data.meanings) || !data.meanings.length) return null;
+    return {
+      word: data.word || word,
+      meanings: data.meanings,
+      source: data.source || "Wiktionary · CC BY-SA 4.0",
+    };
   } catch {
     return null;
   }
 }
 
-export async function lookupWord(
-  word: string,
-  sourceLang: LanguageCode,
-  targetLangs: LanguageCode[]
-): Promise<DictionaryResult | null> {
-  const cleanWord = word.trim().toLowerCase();
-  if (!cleanWord) return null;
-
-  // 1. Check local curated dictionary first (great for Twi/Ewe)
-  const local = lookupLocal(cleanWord);
-  if (local) {
-    const translations: Partial<Record<LanguageCode, string>> = { ...local.translations };
-
-    // Fill missing target languages if possible
-    for (const lang of targetLangs) {
-      if (!translations[lang] && lang !== sourceLang) {
-        const t = await translateText(local.word, "en", lang);
-        if (t) translations[lang] = t;
-      }
-    }
-
-    return {
-      word: local.word,
-      phonetic: local.phonetic,
-      meanings: local.meanings,
-      translations: translations as Record<LanguageCode, string>,
-      source: "PolyDict Local (Twi/Ewe enhanced)",
-    };
-  }
-
-  // 2. Fall back to English Free Dictionary API
-  let result = await fetchEnglishDefinition(cleanWord);
-
-  if (!result) {
-    result = {
-      word: cleanWord,
-      meanings: [
-        {
-          partOfSpeech: "unknown",
-          definition: `No detailed definition found for "${cleanWord}". Try the AI explanation or check spelling.`,
-        },
-      ],
-      source: "Fallback",
-    };
-  }
-
-  // Add translations
-  const translations: Partial<Record<LanguageCode, string>> = {};
-  for (const lang of targetLangs) {
-    if (lang === sourceLang) continue;
-    const translated = await translateText(cleanWord, sourceLang, lang);
-    if (translated) {
-      translations[lang] = translated;
-    }
-  }
-
-  result.translations = translations as Record<LanguageCode, string>;
-  return result;
+async function translateText(text: string, from: LanguageCode, to: LanguageCode): Promise<string | null> {
+  if (from === to) return text;
+  // MyMemory does not provide reliable Twi/Ewe language codes. Do not silently
+  // relabel those words as English; curated entries handle known local words.
+  if (from === "tw" || from === "ee" || to === "tw" || to === "ee") return null;
+  try {
+    const params = new URLSearchParams({ word: text, language: from, target: to });
+    const response = await fetch(`/api/dictionary?${params.toString()}`, {
+      signal: AbortSignal.timeout(9000),
+      headers: { Accept: "application/json" },
+    });
+    if (!response.ok) return null;
+    const data = await response.json() as { translation?: string | null };
+    return data.translation || null;
+  } catch { return null; }
 }
 
-// Improved AI Enhancement with richer local logic
+function findLocalInLanguage(word: string, sourceLang: LanguageCode) {
+  const clean = word.trim().toLocaleLowerCase();
+  const local = lookupLocal(clean);
+  if (local) {
+    const translatedHeadword = local.translations[sourceLang];
+    // If a translation alias was searched, return the actual queried spelling.
+    return { ...local, word, matchedAsTranslation: local.word.toLocaleLowerCase() !== clean && Boolean(translatedHeadword) };
+  }
+  return null;
+}
+
+export async function lookupWord(word: string, sourceLang: LanguageCode, targetLangs: LanguageCode[]): Promise<DictionaryResult | null> {
+  const cleanWord = word.trim().replace(/\s+/g, " ");
+  if (!cleanWord) return null;
+
+  const local = findLocalInLanguage(cleanWord, sourceLang);
+  if (local) {
+    const translations: Partial<Record<LanguageCode, string>> = { ...local.translations };
+    // Preserve the searched language as the source headword.
+    if (sourceLang !== "en") translations[sourceLang] = cleanWord;
+    for (const lang of targetLangs) {
+      if (lang !== sourceLang && !translations[lang] && sourceLang === "en") {
+        const translated = await translateText(cleanWord, sourceLang, lang);
+        if (translated) translations[lang] = translated;
+      }
+    }
+    return { word: cleanWord, phonetic: local.phonetic, meanings: local.meanings, translations: translations as Record<LanguageCode, string>, source: "PolyDict curated dictionary" };
+  }
+
+  // One same-origin backend endpoint handles Wiktionary lookup. This avoids
+  // browser CORS failures and selects definitions from the requested language.
+  const result = await fetchDictionary(cleanWord, sourceLang);
+
+  if (result) {
+    const translations: Partial<Record<LanguageCode, string>> = {};
+    for (const lang of targetLangs) {
+      if (lang === sourceLang) continue;
+      const translated = await translateText(cleanWord, sourceLang, lang);
+      if (translated) translations[lang] = translated;
+    }
+    result.translations = translations as Record<LanguageCode, string>;
+    return result;
+  }
+
+  // For Twi/Ewe (and words missing from public dictionaries), return an
+  // explicitly unverified entry so the AI tutor can explain cautiously.
+  // This fixes the previous behaviour where non-English searches were rejected.
+  const translations: Partial<Record<LanguageCode, string>> = {};
+  if (sourceLang !== "en") translations.en = "Awaiting verified translation";
+  return {
+    word: cleanWord,
+    meanings: [{ partOfSpeech: "unverified", definition: `No verified ${languageLabels[sourceLang]} dictionary definition is available for “${cleanWord}”. Ask PolyDict AI for a cautious explanation, or submit a correction if you know the meaning.` }],
+    translations: translations as Record<LanguageCode, string>,
+    source: "AI-assisted lookup · no verified dictionary entry",
+  };
+}
+
 export function speakWord(text: string, lang: LanguageCode = "en", rate = 0.9) {
   if (typeof window === "undefined" || !window.speechSynthesis) return;
-
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
-  const langMap: Record<LanguageCode, string> = {
-    en: "en-US",
-    fr: "fr-FR",
-    es: "es-ES",
-    tw: "en-GH",
-    ee: "en-GH",
-  };
+  const langMap: Record<LanguageCode, string> = { en: "en-US", fr: "fr-FR", es: "es-ES", tw: "en-GH", ee: "en-GH" };
   utterance.lang = langMap[lang] || "en-US";
   utterance.rate = rate;
   window.speechSynthesis.speak(utterance);

@@ -8,7 +8,7 @@ import { enhanceWithAI } from "@/lib/ai";
 import { LANGUAGES, type AIEnhancedResult } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import ContextExamples from "@/components/ContextExamples";
-import CorrectionForm from "@/components/CorrectionForm";
+import FeedbackWidget from "@/components/FeedbackWidget";
 
 export default function ResultCard() {
   const {
@@ -200,6 +200,11 @@ export default function ResultCard() {
 
         {aiResult && (
           <div className="mt-4 space-y-3 text-sm">
+            <p className="rounded-lg border border-violet-200/80 bg-white/70 px-3 py-2 text-xs text-violet-800 dark:border-violet-900 dark:bg-zinc-950/40 dark:text-violet-200">
+              {currentResult.source.includes("AI-assisted lookup")
+                ? "AI-assisted interpretation · No verified dictionary entry was found for this word. Confirm local-language meanings with a fluent speaker."
+                : "AI-enhanced explanation based on the dictionary entry shown above."}
+            </p>
             {aiResult.source === "local" && (
               <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
                 {aiResult.fallbackReason === "not_configured"
@@ -256,10 +261,11 @@ export default function ResultCard() {
 
       <p className="text-xs text-center text-zinc-400">
         Source: {currentResult.source}
+        {currentResult.source.includes("Wiktionary") && (
+          <> · <a className="underline hover:text-emerald-600" href={`https://en.wiktionary.org/wiki/${encodeURIComponent(currentResult.word)}`} target="_blank" rel="noreferrer">Wiktionary entry</a> · <a className="underline hover:text-emerald-600" href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a></>
+        )}
       </p>
-      {(sourceLang === "tw" || sourceLang === "ee" || currentResult.source.includes("Local")) && (
-        <CorrectionForm word={currentResult.word} language={sourceLang} />
-      )}
+      <div className="flex justify-center"><FeedbackWidget word={currentResult.word} language={sourceLang} /></div>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import type { LanguageCode } from "@/lib/types";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 export const maxDuration = 30;
 
@@ -18,6 +19,8 @@ interface InteractionResponse {
 }
 
 export async function POST(request: Request) {
+  const limited = await enforceRateLimit(request, { bucket: "ai-explanation", limit: 15, windowMs: 60 * 60 * 1000 });
+  if (limited) return limited;
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return Response.json(
@@ -47,18 +50,18 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid word, definition, or language." }, { status: 400 });
   }
 
-  const prompt = `You are a careful language teacher helping learners understand vocabulary. Give accurate, useful detail without inventing unsupported facts. If the word is Twi or Ewe, preserve its spelling and explain cultural or regional context only when you are confident.
+  const prompt = `You are a careful multilingual lexicographer and language teacher. The learner can search English, French, Spanish, Twi, or Ewe. Explain the searched word in its ORIGINAL source language and then provide a clear English explanation. Give accurate detail without inventing unsupported facts. If dictionary evidence says no verified entry is available, explicitly label your explanation as an AI-assisted interpretation, state uncertainty, and do not claim it is dictionary-verified. For Twi and Ewe, preserve all diacritics and special characters; never invent a translation, dialect, etymology, or cultural context. If you cannot confidently interpret the word, say so and ask for a sentence or regional context.
 
 Word: ${JSON.stringify(word.trim())}
 Source language: ${languageNames[sourceLang as LanguageCode]}
-Dictionary definition: ${JSON.stringify(definition.trim().slice(0, 2000))}
+Dictionary evidence (may be unavailable or unverified): ${JSON.stringify(definition.trim().slice(0, 2000))}
 
 Return these sections using exactly these labels:
 Simple meaning: explain it in plain language in 1-2 sentences.
-Detailed meaning: explain the main sense, nuance, and context in 3-5 sentences. Mention alternate or figurative usage only when relevant.
+Detailed meaning: explain the main sense in the source language and provide an English explanation in 3-5 sentences. Clearly label uncertainty. Mention alternate or figurative usage only when relevant.
 Usage notes: give one practical grammar, register, or usage tip.
 Examples:
-- Give three natural example sentences. Include the word in the source language.
+- Give three natural example sentences in the source language when confident; otherwise say examples require confirmation from a fluent speaker.
 Related words: list up to three useful synonyms or related words, or write None.`;
 
   const attempts = [
@@ -103,7 +106,9 @@ Related words: list up to three useful synonyms or related words, or write None.
       );
     }
 
-    const interaction = await response.json() as InteractionResponse;
+    let interaction: InteractionResponse;
+    try { interaction = await response.json() as InteractionResponse; }
+    catch { return Response.json({ error: "Gemini returned an unreadable explanation.", code: "provider_error" }, { status: 502 }); }
     const text = interaction.steps
       ?.filter((step) => step.type === "model_output")
       .flatMap((step) => step.content ?? [])

@@ -191,13 +191,11 @@ export const LOCAL_DICT: LocalEntry[] = [
 
 export function lookupLocal(word: string): LocalEntry | null {
   const clean = word.trim().toLowerCase();
-  return (
-    LOCAL_DICT.find(
-      (e) =>
-        e.word.toLowerCase() === clean ||
-        Object.values(e.translations).some((t) => t?.toLowerCase() === clean)
-    ) || null
-  );
+  // Exact headwords must win over translation aliases. Otherwise, for example,
+  // searching "akpe" could incorrectly return the earlier English "thank you" row.
+  return LOCAL_DICT.find((entry) => entry.word.toLocaleLowerCase() === clean)
+    ?? LOCAL_DICT.find((entry) => Object.values(entry.translations).some((value) => value?.toLocaleLowerCase() === clean))
+    ?? null;
 }
 
 function editDistance(a: string, b: string): number {

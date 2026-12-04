@@ -12,6 +12,9 @@ import { BookOpen, GraduationCap, MessageCircle, Sparkles } from "lucide-react";
 import AIChatWidget from "@/components/AIChatWidget";
 import WordOfTheDay from "@/components/WordOfTheDay";
 import ReviewDashboard from "@/components/ReviewDashboard";
+import FeedbackWidget from "@/components/FeedbackWidget";
+import AccountControls from "@/components/AccountControls";
+import AccountSync from "@/components/AccountSync";
 
 export default function HomePage() {
   const [showQuiz, setShowQuiz] = useState(false);
@@ -46,6 +49,7 @@ export default function HomePage() {
             <GraduationCap className="h-4 w-4" aria-hidden="true" />
             <span>Practice</span>
           </button>
+          <AccountControls />
           <ThemeToggle />
         </div>
       </header>
@@ -74,7 +78,7 @@ export default function HomePage() {
         <div className="mx-auto mt-9 max-w-3xl rounded-3xl border border-white bg-white/90 p-4 shadow-xl shadow-emerald-950/[0.04] ring-1 ring-zinc-200/70 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900/90 dark:ring-zinc-800">
           <LanguageSelector />
           <div className="mt-5 border-t border-zinc-100 pt-5 dark:border-zinc-800">
-            <SearchBar suggestions={["hello", "water", "love", "medaase"]} />
+            <SearchBar suggestions={["hello", "bonjour", "hermoso", "medaase"]} />
           </div>
         </div>
 
@@ -100,8 +104,11 @@ export default function HomePage() {
       <footer className="mx-auto mt-16 max-w-6xl border-t border-zinc-200/80 pt-6 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-500">
         <p>Made for curious minds and everyday conversations.</p>
         <p className="mt-1">PolyDict · Your multilingual learning companion</p>
+        <div className="mt-4 flex justify-center"><FeedbackWidget /></div>
+        <p className="mt-3 text-[11px] text-zinc-400"><a href="/auth" className="hover:text-emerald-700">Create an account</a> · <a href="mailto:vifapromise@gmail.com" className="hover:text-emerald-700">Contact support</a></p>
       </footer>
       <AIChatWidget open={showAiChat} onOpenChange={setShowAiChat} />
+      <AccountSync />
     </main>
   );
 }

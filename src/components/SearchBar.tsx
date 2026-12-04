@@ -36,7 +36,7 @@ export default function SearchBar({
 
     try {
       const result = await lookupWord(word, sourceLang, targetLangs);
-      if (!result || result.source === "Fallback") {
+      if (!result) {
         setCurrentResult(null);
         setErrorMessage(`No dictionary entry found for “${word}”. Check the spelling or try another word.`);
         setWordSuggestions(findWordSuggestions(word));
@@ -71,7 +71,7 @@ export default function SearchBar({
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Try a word like ‘hello’ or ‘medaase’"
+            placeholder="Search English, Français, Español, Twi or Eʋegbe"
             autoComplete="off"
             disabled={isLoading}
             className="min-w-0 flex-1 rounded-2xl bg-transparent py-4 pl-12 pr-3 text-base text-zinc-900 outline-none placeholder:text-zinc-400 disabled:opacity-60 sm:text-lg dark:text-white"
