@@ -74,6 +74,8 @@ Google sign-in is only enabled when both credentials are present.
 
 Resend's test sender may restrict recipients. Production email should use a verified sender domain. Email verification and password reset require Resend to be configured.
 
+Verification and password reset messages include a prominent HTML action button plus the full URL in the plain-text version. If an email is missing, check Resend's email logs for its accepted, delivered, bounced, or suppressed status; an accepted API request does not guarantee inbox delivery. Confirm the sender domain and DNS are verified, `EMAIL_FROM` uses that domain, and the recipient is not on the suppression list. The sign-in page also offers a resend action for unverified accounts.
+
 ## Dictionary coverage notes
 
 - English, French and Spanish lookups use the multilingual Wiktionary definition endpoint through the same-origin `/api/dictionary` backend route. The selected language section is used; an unaccented spelling can trigger a Wiktionary title search (for example, `etudiant` may resolve to `étudiant`).

@@ -9,7 +9,7 @@ import { authClient } from "@/lib/auth-client";
 export default function AuthPage() {
   const [mode, setMode] = useState<"login" | "register" | "forgot">("login");
   const [name, setName] = useState(""); const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [confirm, setConfirm] = useState("");
-  const [showPassword, setShowPassword] = useState(false); const [busy, setBusy] = useState(false); const [notice, setNotice] = useState(""); const [error, setError] = useState("");
+  const [showPassword, setShowPassword] = useState(false); const [busy, setBusy] = useState(false); const [notice, setNotice] = useState(""); const [error, setError] = useState(""); const [canResendVerification, setCanResendVerification] = useState(false);
   const router = useRouter();
   const callbackURL = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("callbackURL") || "/" : "/";
 
@@ -22,17 +22,31 @@ export default function AuthPage() {
       if (mode === "register") {
         const result = await authClient.signUp.email({ name: name.trim(), email: email.trim(), password, callbackURL });
         if (result.error) throw new Error(result.error.message || "Registration failed.");
-        setNotice("Account created. Check your inbox for an email verification link before signing in."); setMode("login");
+        setNotice("Account created. Check your inbox for the verification email. You can request a new link below if it doesn’t arrive."); setCanResendVerification(true); setMode("login");
       } else if (mode === "forgot") {
         const result = await authClient.requestPasswordReset({ email: email.trim(), redirectTo: `${window.location.origin}/auth/reset-password` });
         if (result.error) throw new Error(result.error.message || "Could not request password reset.");
         setNotice("If an account exists for this email, a password reset link will be sent.");
       } else {
         const result = await authClient.signIn.email({ email: email.trim(), password, callbackURL });
-        if (result.error) throw new Error(result.error.message || "Unable to sign in.");
+        if (result.error) {
+          const isUnverified = result.error.status === 403 && /verif/i.test(result.error.message || "");
+          setCanResendVerification(isUnverified);
+          throw new Error(result.error.message || "Unable to sign in.");
+        }
         router.replace(callbackURL); router.refresh();
       }
     } catch (err) { setError(err instanceof Error ? err.message : "Something went wrong. Please try again."); }
+    finally { setBusy(false); }
+  }
+
+  async function resendVerification() {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await authClient.sendVerificationEmail({ email: email.trim(), callbackURL });
+      if (result.error) throw new Error(result.error.message || "Could not send a verification email.");
+      setNotice("If this email has an unverified PolyDict account, a new verification link has been sent. Check your inbox and spam folder.");
+    } catch (err) { setError(err instanceof Error ? err.message : "Could not resend the verification email. Please try again."); }
     finally { setBusy(false); }
   }
 
@@ -50,6 +64,7 @@ export default function AuthPage() {
         <div className="mb-7 text-center"><span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-emerald-700 text-white shadow-lg shadow-emerald-900/20"><BookOpen className="h-7 w-7" /></span><p className="mt-3 text-xs font-bold uppercase tracking-[.2em] text-emerald-700 dark:text-emerald-400">PolyDict account</p><h1 className="mt-2 text-2xl font-bold tracking-tight text-zinc-950 dark:text-white">{title}</h1><p className="mt-2 text-sm text-zinc-500">Save words, track your learning and continue anywhere.</p></div>
         {error && <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">{error}</p>}
         {notice && <p role="status" className="mb-4 flex gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200"><CheckCircle2 className="h-4 w-4 shrink-0" />{notice}</p>}
+        {canResendVerification && mode === "login" && <button type="button" onClick={resendVerification} disabled={busy || !email.trim()} className="mb-4 min-h-11 w-full rounded-xl border border-emerald-700 px-4 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50 dark:text-emerald-300 dark:hover:bg-emerald-950/40">Resend verification email</button>}
         {mode !== "forgot" && <>{process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true" && <button type="button" onClick={googleSignIn} disabled={busy} className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-zinc-200 bg-white text-sm font-semibold text-zinc-800 transition hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:hover:bg-zinc-800"><Chrome className="h-4 w-4" />Continue with Google</button>}<div className="my-5 flex items-center gap-3"><span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-700" /><span className="text-xs font-medium text-zinc-400">{process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true" ? "OR CONTINUE WITH EMAIL" : "SIGN IN WITH EMAIL"}</span><span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-700" /></div></>}
         <form onSubmit={submit} className="space-y-4">
           {mode === "register" && <label className="block text-sm font-semibold text-zinc-700 dark:text-zinc-300">Full name<div className="relative mt-1.5"><UserRound className="absolute left-3.5 top-3.5 h-4 w-4 text-zinc-400" /><input required autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" className="min-h-12 w-full rounded-xl border border-zinc-200 bg-zinc-50 pl-10 pr-3 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white" /></div></label>}

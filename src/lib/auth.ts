@@ -2,7 +2,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
-import { sendProjectEmail } from "@/lib/email";
+import { renderActionEmail, sendProjectEmail } from "@/lib/email";
 
 if (!db) throw new Error("DATABASE_URL is required to use authentication.");
 
@@ -30,16 +30,28 @@ export const auth = betterAuth({
     enabled: true,
     requireEmailVerification: true,
     sendResetPassword: async ({ user, url }) => {
-      const result = await sendProjectEmail({ to: user.email, subject: "Reset your PolyDict password", text: `Hello ${user.name},\n\nUse this secure link to reset your PolyDict password:\n${url}\n\nIf you did not request this, ignore this email.` });
+      const result = await sendProjectEmail({
+        to: user.email,
+        subject: "Reset your PolyDict password",
+        text: `Hello ${user.name},\n\nReset your PolyDict password using this link:\n${url}\n\nIf you did not request a reset, ignore this email.`,
+        html: renderActionEmail({ heading: "Reset your password", name: user.name, message: "use this secure link to choose a new PolyDict password.", button: "Reset password", url, note: "If you did not request a password reset, you can safely ignore this email." }),
+      });
       if (!result.sent) throw new Error("Password reset email delivery is not configured. Add RESEND_API_KEY and EMAIL_FROM.");
+      console.info("PolyDict password reset email accepted by Resend", result.id);
     },
   },
   emailVerification: {
     sendOnSignUp: true,
     autoSignInAfterVerification: true,
     sendVerificationEmail: async ({ user, url }) => {
-      const result = await sendProjectEmail({ to: user.email, subject: "Verify your PolyDict email", text: `Hello ${user.name},\n\nVerify your email address to activate your PolyDict account:\n${url}\n\nIf you did not create this account, ignore this email.` });
+      const result = await sendProjectEmail({
+        to: user.email,
+        subject: "Verify your PolyDict email",
+        text: `Hello ${user.name},\n\nVerify your email address to activate your PolyDict account by opening this link:\n${url}\n\nIf you did not create this account, ignore this email.`,
+        html: renderActionEmail({ heading: "Verify your email", name: user.name, message: "confirm your email address to activate your PolyDict account.", button: "Verify email address", url, note: "If you did not create a PolyDict account, you can safely ignore this email." }),
+      });
       if (!result.sent) throw new Error("Email verification is not configured. Add RESEND_API_KEY and EMAIL_FROM.");
+      console.info("PolyDict verification email accepted by Resend", result.id);
     },
   },
   socialProviders: process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET ? {
